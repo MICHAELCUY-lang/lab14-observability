@@ -1,60 +1,60 @@
-# Jawaban defence
+# Defence answers
 
-## 1. RED dan USE
+## 1. RED and USE
 
-RED berarti Rate, Errors, Duration. Praktik ini mengukur jumlah request per detik, proporsi 5xx, dan distribusi latency aplikasi. USE berarti Utilization, Saturation, Errors pada sumber daya seperti CPU, memori, disk dan network. Pada Track A, kube-prometheus-stack memasang node-exporter untuk metrik host dan kube-state-metrics untuk state Kubernetes. Saturation CPU misalnya run queue atau throttling, bukan sekadar CPU utilisation. Track B ini berfokus pada RED dan belum memasang node-exporter.
+RED means Rate, Errors and Duration. This lab measures requests per second, the 5xx error ratio and the distribution of application latency. USE means Utilization, Saturation and Errors for resources such as CPU, memory, disk and network. In Track A, kube-prometheus-stack installs node-exporter for host metrics and kube-state-metrics for Kubernetes object state. CPU saturation includes signals such as run queues or throttling, beyond CPU utilization alone. This Track B implementation focuses on RED and does not install node-exporter.
 
-## 2. Counter, rate, dan restart
+## 2. Counters, rate and restarts
 
-http_requests_total adalah akumulasi sejak proses dimulai; nilai 10.000 sendiri tidak menyatakan beban saat ini. rate(counter[1m]) memperkirakan kenaikan per detik dalam window satu menit dan menyesuaikan reset counter saat proses restart. rate perlu setidaknya dua sampel dan tidak dapat mengembalikan request yang tidak pernah terscrape. Untuk banyak pod, hitung rate per series terlebih dahulu, lalu sum; sum sebelum rate dapat menyembunyikan reset.
+http_requests_total accumulates requests since the process started; a value of 10,000 alone does not describe the current load. rate(counter[1m]) estimates the increase per second over a one-minute window and accounts for counter resets when a process restarts. It requires at least two samples and cannot recover requests that were never scraped. Across multiple pods, calculate rate for each series before summing; summing counters before calculating rate can hide resets.
 
-## 3. Error-ratio query
+## 3. The error-ratio query
 
-Numerator menjumlahkan rate semua request berstatus 5xx untuk job lab14-app; denominator menjumlahkan rate semua request job tersebut. Hasil 0.1 berarti 10%, tanpa satuan. Rasio membedakan satu error dari sepuluh request (10%) dengan satu error dari seribu request (0.1%). Sebelum 5xx pertama, child counter status 503 belum ada, sehingga numerator kosong, bukan otomatis nol. Window tanpa traffic dapat menghasilkan NaN atau series kosong; alert tambahan rate >0.5 mencegah paging pada traffic yang terlalu kecil.
+The numerator sums the rate of 5xx requests for job lab14-app; the denominator sums the rate of all requests for that job. A result of 0.1 means 10%, with no physical unit. The ratio distinguishes one error in ten requests (10%) from one error in a thousand requests (0.1%). Before the first 5xx response, the status 503 child counter does not exist, so the numerator is empty rather than automatically zero. A window without traffic can produce NaN or empty series; the additional rate >0.5 condition avoids paging on very small amounts of traffic.
 
-## 4. Histogram dan p95
+## 4. Histograms and p95
 
-rate(bucket[1m]) menghitung laju sampel di setiap cumulative bucket. sum by (le) mempertahankan batas bucket sambil menggabungkan seluruh instance. histogram_quantile(0.95, ...) memperkirakan nilai yang mencakup 95% pengamatan. Rata-rata p95 per pod bukan p95 seluruh request: pod dapat memiliki traffic dan distribusi yang sangat berbeda. Bucket menentukan ketelitian interpolasi. Dengan batas 0.5 dan 0.75 detik, hasil dekat threshold 0.5 tetap merupakan estimasi. alert_p95_ms harus dikonversi menjadi detik saat dibandingkan dengan histogram ini; 500 ms = 0.5 s. Untuk ketelitian lebih tinggi dekat target, tambahkan bucket di sekitar threshold.
+rate(bucket[1m]) calculates the sample rate in each cumulative bucket. sum by (le) preserves bucket boundaries while combining instances. histogram_quantile(0.95, ...) estimates the value below which 95% of observations fall. Averaging pod-level p95 values does not produce the p95 of all requests, because pods may have very different traffic volumes and distributions. Bucket boundaries determine interpolation precision. With boundaries at 0.5 and 0.75 seconds, results near the 0.5 threshold remain estimates. Convert alert_p95_ms to seconds when comparing it with this histogram: 500 ms = 0.5 s. Add buckets around the threshold when greater precision is needed.
 
-## 5. for: 1m dan jeda notifikasi
+## 5. for: 1m and notification delay
 
-Ekspresi yang mulai true membuat alert pending. Ia harus tetap true untuk label set yang sama selama satu menit sebelum firing. Jika false, timer pending di-reset. Selain for, ada penundaan sampai scrape berikutnya (5s), evaluasi rule berikutnya (5s), pengaruh rolling window 1m, pengiriman ke Alertmanager, dan group_wait 10s. Notifikasi pembaruan dapat menunggu group_interval 1m. Pending dan firing diputuskan Prometheus; waktu webhook datang bukan waktu awal error.
+An expression that becomes true makes an alert pending. It must remain true for the same label set for one minute before firing. If it becomes false, the pending timer resets. Other delays include waiting for the next scrape (5s), the next rule evaluation (5s), the effect of the 1m rolling window, delivery to Alertmanager and group_wait of 10s. Updates may wait for group_interval of 1m. Prometheus determines pending and firing; the webhook arrival time is later than the start of the errors.
 
-## 6. Prometheus dan Alertmanager
+## 6. Prometheus and Alertmanager
 
-Prometheus scrape, menyimpan series, menghitung query/rule dan menentukan firing. Alertmanager merutekan, mengelompokkan, menduplikasi, serta menekan notifikasi. Grouping menggabungkan alert dengan label group_by yang sama. Inhibition menekan symptom saat source alert yang terkait firing, misalnya AppDown menekan HighLatencyP95 dengan job sama. Silence adalah penekanan manual berdasarkan matcher dan jangka waktu, misalnya maintenance. Keduanya tidak mengubah alert firing di Prometheus. send_resolved: true meminta notifikasi saat alert pulih.
+Prometheus scrapes and stores series, evaluates queries and rules, and determines when an alert fires. Alertmanager routes, groups, deduplicates and suppresses notifications. Grouping combines alerts with the same group_by label values. Inhibition suppresses symptoms while a related source alert is firing, such as AppDown suppressing HighLatencyP95 for the same job. A silence is manual suppression based on matchers and a time interval, for example during maintenance. Neither changes whether the alert is firing in Prometheus. send_resolved: true requests a notification after recovery.
 
-## 7. Discovery Track A
+## 7. Discovery in Track A
 
-Walaupun implementasi lokal ini Track B, alur Track A adalah: operator memilih ServiceMonitor; ServiceMonitor memilih Service; Service memilih pod. ServiceMonitor selector harus cocok dengan label Service; endpoint port harus sama dengan nama port Service (http); selector Service harus cocok dengan label pod. Metadata release: monitoring harus cocok dengan serviceMonitorSelector pada Prometheus milik Helm release monitoring; namespace selector juga harus mengizinkan namespace lab14. Label release yang sama pada PrometheusRule membuat rule ditemukan. Track B memakai static target lab14-app:8000 di prometheus.yml.
+Although the local implementation uses Track B, the Track A discovery chain is: the operator selects a ServiceMonitor; the ServiceMonitor selects a Service; the Service selects pods. The ServiceMonitor selector must match the Service labels; the endpoint port must match the Service port name (http); the Service selector must match the pod labels. The release: monitoring metadata label must match the serviceMonitorSelector on the Prometheus resource belonging to Helm release monitoring. Namespace selectors must also allow lab14. The same release label on a PrometheusRule allows its rules to be discovered. Track B uses the static target lab14-app:8000 in prometheus.yml.
 
-## 8. request_id dan cardinality
+## 8. request_id and cardinality
 
-Setiap request memiliki ID hampir unik. Memakainya sebagai label Loki akan membentuk stream berjumlah sangat besar, membebani index, dan menghilangkan manfaat label kecil yang stabil. Pada Prometheus, cardinality tinggi juga membuat terlalu banyak time series. Simpan request_id sebagai field JSON, gunakan label stabil service/project untuk memilih stream, lalu parse/filter pada query. Cara follow: ambil X-Request-ID atau salin ID pada log 503, lalu jalankan {service="lab14-app"} | json | __error__="" | request_id="ID". Kasus 503 memiliki satu pesan error dan satu summary request.
+Each request has a nearly unique ID. Using it as a stored Loki label would create a very large number of streams and increase index overhead. High cardinality in Prometheus also creates too many time series. Keep request_id as a JSON field, use stable service/project labels to select streams, then parse and filter at query time. To follow a request, read X-Request-ID or copy an ID from a 503 log, then run {service="lab14-app"} | json | __error__="" | request_id="ID". A failed 503 request has one error message and one request summary.
 
-## 9. Dashboard as code
+## 9. Dashboards as code
 
-Sumber dashboard adalah dashboards/lab14.json, UID lab14-red. File provisioning memberitahu Grafana untuk membaca folder itu setiap 10 detik. Container Grafana yang dihapus/dibuat ulang akan memuat datasource dan dashboard dari file yang sama. Volume grafana-data menyimpan state lain, tetapi sumber dashboard tetap JSON. Perubahan hanya di UI dapat ditolak atau hilang saat provisioning berikutnya; ubah atau export JSON lalu commit. Password berada di .env lokal yang diabaikan Git.
+The dashboard source is dashboards/lab14.json, with UID lab14-red. Provisioning tells Grafana to read that folder every 10 seconds. A recreated Grafana container loads the data sources and dashboard from the same files. The grafana-data volume preserves other state, while JSON remains the dashboard source. Changes made only in the UI can be rejected or overwritten by provisioning; edit or export the JSON and commit it. The password is stored in a local .env file ignored by Git.
 
-## 10. Penggunaan ulang untuk final project
+## 10. Reuse in the final project
 
-Dokumen praktik menyebut pola campus-app: RED metrics dengan method/route/status, ServiceMonitor, PrometheusRule, dashboard sebagai ConfigMap, Loki/Alloy, alert yang diuji, runbook, dan pelacakan satu request_id. File yang dapat dipakai ulang adalah instrumentasi app, queries, dashboard JSON, alert/recording rules, dua runbook dan config Loki/Alloy. Untuk Kubernetes, adaptasikan konfigurasi Compose ke Helm values, PrometheusRule, ServiceMonitor dan dashboard ConfigMap sebagaimana Track A. Rubrik final project terpisah tidak diberikan, sehingga persyaratan persis di baris rubrik tersebut perlu dibandingkan dengan dokumen final project, bukan diasumsikan dari praktik ini.
+The practice document describes the campus-app pattern: RED metrics with method/route/status, a ServiceMonitor, PrometheusRule, dashboard ConfigMap, Loki/Alloy, tested alerts, runbooks and following one request_id. Reusable files include app instrumentation, queries, dashboard JSON, recording and alert rules, the two runbooks and Loki/Alloy configuration. For Kubernetes, adapt the Compose configuration into Helm values, a PrometheusRule, ServiceMonitor and dashboard ConfigMap as shown in Track A. The separate final-project rubric was not provided, so its exact monitoring and logging requirements must be checked against that document.
 
-# Stretch: silence untuk maintenance
+# Stretch: a maintenance silence
 
-Pilihan stretch yang disiapkan adalah silence 15 menit, bukan SLO atau USE tambahan.
+The selected stretch is a 15-minute maintenance silence.
 
 ```sh
 docker compose exec alertmanager amtool --alertmanager.url=http://localhost:9093 silence add alertname=AppDown --duration=15m --comment="planned restart" --author=local-student
 docker compose exec alertmanager amtool --alertmanager.url=http://localhost:9093 silence query
 ```
 
-Catat ID silence dari output. Saat app dihentikan, AppDown tetap dapat pending/firing di Prometheus tetapi notifikasi Alertmanager ditahan sampai silence berakhir atau dihapus:
+Record the silence ID returned by the command. When the app is stopped, AppDown can still become pending/firing in Prometheus, while Alertmanager suppresses notifications until the silence ends or is expired:
 
 ```sh
 docker compose exec alertmanager amtool --alertmanager.url=http://localhost:9093 silence expire SILENCE_ID
 ```
 
-Jangan aktifkan silence sebelum demonstrasi FIRING AppDown utama, karena akan menghilangkan notifikasi yang diperlukan. Status eksekusi stretch harus dilihat pada laporan; perintah ini sendiri bukan bukti bahwa eksperimen sudah dijalankan.
+Create this silence after the main AppDown FIRING demonstration so that its required notification is delivered. The report contains the actual stretch results; the commands alone do not prove execution.
 
-Tambahan konsep SLO: target 99% memberi budget error 1%. Ambang 14.4 kali budget = 14.4% error. Rasio 20% melewati ambang, sedangkan 5% tidak, jika kedua window 5m dan 1h benar-benar menunjukkan rasio tersebut. Setelah perubahan mendadak, window 1h belum tentu langsung melewati ambang. Ini contoh burn rate, bukan pembuktian SLO yang telah diuji.
+Additional SLO concept: a 99% success target permits a 1% error budget. A threshold of 14.4 times that budget equals a 14.4% error ratio. An error ratio of 20% exceeds it; 5% does not, provided both the 5m and 1h windows actually show those ratios. After a sudden change, the 1h window may take time to cross the threshold. This is a conceptual burn-rate explanation, not a tested SLO experiment.
