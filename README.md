@@ -2,7 +2,7 @@
 
 Local solution for Assignment 6 / Practice 14, Track B (Docker Compose). The Flask app exposes RED metrics and writes JSON logs. Prometheus evaluates recording and alert rules; Alertmanager sends notifications to a webhook; Grafana loads a dashboard from JSON; Alloy forwards logs from every container in this project to Loki.
 
-Repository: https://github.com/MICHAELCUY-lang/lab14-observability. The local origin remote and runbook URLs are configured for this repository. No files have been pushed yet.
+Public repository: https://github.com/MICHAELCUY-lang/lab14-observability. The project is published on main, and all three alert runbook URLs point to this repository.
 
 ## Start the stack
 
@@ -129,7 +129,7 @@ The working folder already contains local commits and the origin remote, so skip
 curl -X POST http://127.0.0.1:9090/-/reload
 ```
 
-GitHub publication and Canvas submission are deferred at this local stage.
+GitHub publication is complete. Canvas submission remains pending.
 
 ## Stop the stack
 
