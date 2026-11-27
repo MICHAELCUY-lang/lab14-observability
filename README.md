@@ -2,7 +2,7 @@
 
 Local solution for Assignment 6 / Practice 14, Track B (Docker Compose). The Flask app exposes RED metrics and writes JSON logs. Prometheus evaluates recording and alert rules; Alertmanager sends notifications to a webhook; Grafana loads a dashboard from JSON; Alloy forwards logs from every container in this project to Loki.
 
-No GitHub repository has been created or uploaded. As requested, `runbook_url` annotations currently use local paths. Follow the GitHub section after your repository is available.
+Repository: https://github.com/MICHAELCUY-lang/lab14-observability. The local origin remote and runbook URLs are configured for this repository. No files have been pushed yet.
 
 ## Start the stack
 
@@ -111,19 +111,19 @@ python3 scripts/record-evidence.py
 
 The script changes chaos settings, stops/starts only lab14-app, generates traffic, and writes the UTC timeline, alert states, notifications and PromQL/LogQL results to `evidence/`. It takes several minutes because of `for: 1m` and the rolling windows. Run it separately from manual experiments and unnecessary extra traffic. It records API and command output; UI screenshots included in this package were captured separately. Archive previous evidence before another run so that results from different runs are kept distinct.
 
-## GitHub, after your repository is available
+## Publish to the configured GitHub repository
 
 ```sh
-python3 scripts/set-repo.py https://github.com/USERNAME/lab14-observability
+python3 scripts/set-repo.py https://github.com/MICHAELCUY-lang/lab14-observability
 git init -b main
 git add .gitignore README.md app monitoring dashboards runbooks queries scripts tests docs compose.yaml
 git status --short
 git commit -m "Complete observability lab with RED metrics, alerts, dashboard and logs"
-git remote add origin https://github.com/USERNAME/lab14-observability.git
+git remote add origin https://github.com/MICHAELCUY-lang/lab14-observability.git
 git push -u origin main
 ```
 
-Replace USERNAME and the URL with your actual repository details. The working folder already contains local commits; the ZIP omits Git history. If the remote repository was created with an initial README, clone it and copy the project into that clone to avoid unrelated histories. Before committing, confirm that `.env` is not staged. After updating runbook URLs:
+The working folder already contains local commits and the origin remote, so skip `git init` and `git remote add` there. The ZIP omits Git history; use those commands when starting from the ZIP. If the remote repository was created with an initial README, clone it and copy the project into that clone to avoid unrelated histories. Before committing, confirm that `.env` is not staged. After updating runbook URLs:
 
 ```sh
 curl -X POST http://127.0.0.1:9090/-/reload
