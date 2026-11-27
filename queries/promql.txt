@@ -1,0 +1,15 @@
+# Rate by route, requests per second
+sum by (route) (rate(http_requests_total{job="lab14-app"}[1m]))
+
+# 5xx ratio; initially empty until a 5xx series exists
+sum(rate(http_requests_total{job="lab14-app",status=~"5.."}[1m]))
+/ sum(rate(http_requests_total{job="lab14-app"}[1m]))
+
+# Global p95 in seconds
+histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="lab14-app"}[1m])))
+
+# Same p95 stored by a recording rule
+job:http_request_duration_seconds:p95_1m{job="lab14-app"}
+
+# TODO 2: p95 per route
+histogram_quantile(0.95, sum by (route, le) (rate(http_request_duration_seconds_bucket{job="lab14-app"}[1m])))

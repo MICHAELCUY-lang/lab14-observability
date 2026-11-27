@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: lab14
+    folder: lab14
+    type: file
+    allowUiUpdates: false
+    updateIntervalSeconds: 10
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,0 +1,17 @@
+# All app logs
+{service="lab14-app"}
+
+# 5xx request summaries (not duplicate database messages)
+{service="lab14-app"} | json | __error__="" | msg="request" | status >= 500
+
+# Number of completed requests per status in five minutes
+sum by (status) (count_over_time({service="lab14-app"} | json | __error__="" | msg="request" [5m]))
+
+# Slow requests
+{service="lab14-app"} | json | __error__="" | msg="request" | duration_ms > 500 | line_format "{{.duration_ms}}ms {{.path}} {{.request_id}}"
+
+# p95 from JSON logs, milliseconds (compare metric p95 * 1000)
+quantile_over_time(0.95, {service="lab14-app"} | json | msg="request" | path="/api/orders" | unwrap duration_ms | __error__="" [1m]) by (path)
+
+# Follow one request; use an actual request ID for the 503 case
+{service="lab14-app"} | json | __error__="" | request_id="demo-local-1"
